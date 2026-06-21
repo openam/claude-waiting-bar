@@ -7,6 +7,10 @@ repos where **Claude Code is waiting on you** — permission prompts and end-of-
 The menu bar shows a bell with a count; the dropdown lists each waiting repo and how
 long it's been waiting. Clicking a repo focuses its editor window and clears it.
 
+Resuming a session (or clicking the row / "Clear all") also pulls the matching
+`terminal-notifier` banner back out of Notification Center via `-remove`, keyed by
+the `claude-<repo>` group, so stale "waiting on you" banners don't pile up.
+
 ```
 🔔 2
 ────────────────
@@ -20,11 +24,11 @@ Clear all
 
 Claude Code hooks (in `~/.claude/settings.json`):
 
-| Hook               | Action                                          |
-| ------------------ | ----------------------------------------------- |
-| `Stop`             | `notify.sh` (voice + banner + `waiting.sh add`) |
-| `Notification`     | `notify.sh` (voice + banner + `waiting.sh add`) |
-| `UserPromptSubmit` | `waiting.sh clear "$CLAUDE_PROJECT_DIR"`        |
+| Hook               | Action                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `Stop`             | `notify.sh` (voice + banner + `waiting.sh add`)                                        |
+| `Notification`     | `notify.sh` (voice + banner + `waiting.sh add`)                                        |
+| `UserPromptSubmit` | `waiting.sh clear "$CLAUDE_PROJECT_DIR"` (clears the row **and** dismisses the banner) |
 
 State lives in `~/.claude/waiting.json` (`{ "/path": { "name", "since" } }`).
 The list is keyed to `CLAUDE_PROJECT_DIR` (the session's _launch_ directory), so it

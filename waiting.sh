@@ -13,11 +13,26 @@ set -euo pipefail
 
 STATE="${CLAUDE_WAITING_STATE:-$HOME/.claude/waiting.json}"
 CODE_BIN="${CLAUDE_WAITING_EDITOR:-/usr/local/bin/code-insiders}"
+NOTIFIER="$(command -v terminal-notifier || echo /opt/homebrew/bin/terminal-notifier)"
 
 cmd="${1:-}"
 path="${2:-}"
 
 ensure_state() { [ -f "$STATE" ] || printf '{}' > "$STATE"; }
+
+# Pull the delivered "waiting on you" banner for a repo out of Notification
+# Center. Matches the -group set in notify.sh ("claude-<name>"). Best-effort.
+remove_banner() {
+  [ -n "${1:-}" ] || return 0
+  [ -x "$NOTIFIER" ] || return 0
+  "$NOTIFIER" -remove "claude-$1" >/dev/null 2>&1 || true
+}
+
+# basename of a path, matching the python normalization used in write_json.
+repo_name() {
+  local p="${1%/}"
+  [ -n "$p" ] && basename "$p" || printf ''
+}
 
 write_json() {
   # reads current state, runs the given python snippet (which mutates `data`),
@@ -64,9 +79,25 @@ case "$cmd" in
     [ -n "$path" ] || exit 0
     ensure_state
     write_json clear
+    remove_banner "$(repo_name "$path")"
     ;;
   clearall)
     ensure_state
+    # Dismiss every tracked repo's banner before wiping state.
+    while IFS= read -r n; do remove_banner "$n"; done < <(
+      STATE="$STATE" /usr/bin/env python3 - <<'PY'
+import json, os
+try:
+    with open(os.environ["STATE"]) as f:
+        data = json.load(f)
+    for v in (data.values() if isinstance(data, dict) else []):
+        n = (v or {}).get("name") if isinstance(v, dict) else None
+        if n:
+            print(n)
+except Exception:
+    pass
+PY
+    )
     write_json clearall
     ;;
   open)
@@ -74,6 +105,7 @@ case "$cmd" in
     "$CODE_BIN" "$path" >/dev/null 2>&1 || true
     ensure_state
     write_json clear
+    remove_banner "$(repo_name "$path")"
     ;;
   *)
     echo "usage: waiting.sh {add|clear|open <path>|clearall}" >&2
