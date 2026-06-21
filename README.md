@@ -26,14 +26,21 @@ Claude Code hooks (in `~/.claude/settings.json`):
 
 | Hook               | Action                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------- |
-| `Stop`             | `notify.sh` (voice + banner + `waiting.sh add`)                                        |
-| `Notification`     | `notify.sh` (voice + banner + `waiting.sh add`)                                        |
-| `UserPromptSubmit` | `waiting.sh clear "$CLAUDE_PROJECT_DIR"` (clears the row **and** dismisses the banner) |
+| `Stop`             | `notify.sh` (voice + banner + `waiting.sh add`)                            |
+| `Notification`     | `notify.sh` (voice + banner + `waiting.sh add`)                            |
+| `UserPromptSubmit` | `waiting.sh hook-clear` (clears the row **and** dismisses the banner)      |
 
-State lives in `~/.claude/waiting.json` (`{ "/path": { "name", "since" } }`).
-The list is keyed to `CLAUDE_PROJECT_DIR` (the session's _launch_ directory), so it
-stays stable no matter what subdirectory Claude `cd`s into. The SwiftBar plugin
+State lives in `~/.claude/waiting.json`, keyed by **`session_id`**:
+`{ "<sid>": { "name", "since", "path" } }`. The SwiftBar plugin
 `claude-waiting.5s.sh` polls that file every 5s.
+
+`session_id` (from the hook payload) is the key — not the path — because a
+multi-root session (primary dir + `--add-dir`/additional dirs) sets
+`CLAUDE_PROJECT_DIR` to _whichever root the current activity touches_, so it can
+differ between the `add` hook and the `clear` hook. Keying on the stable
+`session_id` makes `add`/`clear` always agree; `hook-clear` reads the payload on
+stdin to recover it. First-seen `name`/`path`/`since` win, so the row label and
+age stay stable across the session.
 
 ### Background-agent guard
 
@@ -64,6 +71,9 @@ brew install terminal-notifier    # banners + banner dismissal
 open -a SwiftBar
 ```
 
+Also requires `python3` (used by every script). It ships with the Xcode Command Line
+Tools — run `xcode-select --install` if you don't already have them.
+
 Then add the three hooks above to `~/.claude/settings.json` (already wired if you set
 this up with Claude Code).
 
@@ -72,7 +82,7 @@ this up with Claude Code).
 | Env var                 | Default                                  |
 | ----------------------- | ---------------------------------------- |
 | `CLAUDE_WAITING_STATE`  | `~/.claude/waiting.json`                 |
-| `CLAUDE_WAITING_EDITOR` | `/usr/local/bin/code-insiders`           |
+| `CLAUDE_WAITING_EDITOR` | `/usr/local/bin/code-insiders` (VS Code Insiders; set this for another editor) |
 | `CLAUDE_WAITING_LOG`    | `~/.claude/notify.log`                   |
 | `CLAUDE_WAITING_DRYRUN` | unset (`1` = print decision, don't fire) |
 
