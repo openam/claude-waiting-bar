@@ -24,11 +24,12 @@ Clear all
 
 Claude Code hooks (in `~/.claude/settings.json`):
 
-| Hook               | Action                                                                |
-| ------------------ | --------------------------------------------------------------------- |
-| `Stop`             | `notify.sh` (voice + banner + `waiting.sh add`)                       |
-| `Notification`     | `notify.sh` (voice + banner + `waiting.sh add`)                       |
-| `UserPromptSubmit` | `waiting.sh hook-clear` (clears the row **and** dismisses the banner) |
+| Hook               | Action                                                                        |
+| ------------------ | ----------------------------------------------------------------------------- |
+| `Stop`             | `notify.sh` (voice + banner + `waiting.sh add`)                               |
+| `Notification`     | `notify.sh` (voice + banner + `waiting.sh add`)                               |
+| `UserPromptSubmit` | `waiting.sh hook-clear` (clears the row **and** dismisses the banner)         |
+| `SessionEnd`       | `waiting.sh hook-clear` (clears a waiting session you close without resuming) |
 
 State lives in `~/.claude/waiting.json`, keyed by **`session_id`**:
 `{ "<sid>": { "name", "since", "path" } }`. The SwiftBar plugin
@@ -74,7 +75,7 @@ open -a SwiftBar
 Also requires `python3` (used by every script). It ships with the Xcode Command Line
 Tools — run `xcode-select --install` if you don't already have them.
 
-Then add the three hooks above to `~/.claude/settings.json` (already wired if you set
+Then add the four hooks above to `~/.claude/settings.json` (already wired if you set
 this up with Claude Code).
 
 ## Config
