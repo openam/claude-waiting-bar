@@ -20,21 +20,21 @@ Clear all
 
 Claude Code hooks (in `~/.claude/settings.json`):
 
-| Hook               | Action                                            |
-|--------------------|---------------------------------------------------|
-| `Stop`             | `notify.sh`  (voice + banner + `waiting.sh add`)  |
-| `Notification`     | `notify.sh`  (voice + banner + `waiting.sh add`)  |
-| `UserPromptSubmit` | `waiting.sh clear "$CLAUDE_PROJECT_DIR"`           |
+| Hook               | Action                                          |
+| ------------------ | ----------------------------------------------- |
+| `Stop`             | `notify.sh` (voice + banner + `waiting.sh add`) |
+| `Notification`     | `notify.sh` (voice + banner + `waiting.sh add`) |
+| `UserPromptSubmit` | `waiting.sh clear "$CLAUDE_PROJECT_DIR"`        |
 
 State lives in `~/.claude/waiting.json` (`{ "/path": { "name", "since" } }`).
-The list is keyed to `CLAUDE_PROJECT_DIR` (the session's *launch* directory), so it
+The list is keyed to `CLAUDE_PROJECT_DIR` (the session's _launch_ directory), so it
 stays stable no matter what subdirectory Claude `cd`s into. The SwiftBar plugin
 `claude-waiting.5s.sh` polls that file every 5s.
 
 ### Background-agent guard
 
 `notify.sh` reads the hook JSON on stdin and, **for `Stop` events only**, suppresses
-the alert when the turn ended merely because Claude is waiting on a *background agent*
+the alert when the turn ended merely because Claude is waiting on a _background agent_
 (which auto-resumes) rather than on you. Otherwise you'd get a false "waiting on you"
 every time Claude launched an async agent.
 
@@ -64,11 +64,11 @@ this up with Claude Code).
 
 ## Config
 
-| Env var                  | Default                          |
-|--------------------------|----------------------------------|
-| `CLAUDE_WAITING_STATE`   | `~/.claude/waiting.json`         |
-| `CLAUDE_WAITING_EDITOR`  | `/usr/local/bin/code-insiders`   |
-| `CLAUDE_WAITING_LOG`     | `~/.claude/notify.log`           |
-| `CLAUDE_WAITING_DRYRUN`  | unset (`1` = print decision, don't fire) |
+| Env var                 | Default                                  |
+| ----------------------- | ---------------------------------------- |
+| `CLAUDE_WAITING_STATE`  | `~/.claude/waiting.json`                 |
+| `CLAUDE_WAITING_EDITOR` | `/usr/local/bin/code-insiders`           |
+| `CLAUDE_WAITING_LOG`    | `~/.claude/notify.log`                   |
+| `CLAUDE_WAITING_DRYRUN` | unset (`1` = print decision, don't fire) |
 
 Change the poll interval by renaming the plugin (e.g. `claude-waiting.3s.sh`).
