@@ -79,11 +79,11 @@ this up with Claude Code).
 
 ## Config
 
-| Env var                 | Default                                                                        |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| `CLAUDE_WAITING_STATE`  | `~/.claude/waiting.json`                                                       |
-| `CLAUDE_WAITING_EDITOR` | `/usr/local/bin/code-insiders` (VS Code Insiders; set this for another editor) |
-| `CLAUDE_WAITING_LOG`    | `~/.claude/notify.log`                                                         |
-| `CLAUDE_WAITING_DRYRUN` | unset (`1` = print decision, don't fire)                                       |
+| Env var                 | Default                                                         |
+| ----------------------- | --------------------------------------------------------------- |
+| `CLAUDE_WAITING_STATE`  | `~/.claude/waiting.json`                                        |
+| `CLAUDE_WAITING_EDITOR` | `/opt/homebrew/bin/code` (VS Code; set this for another editor) |
+| `CLAUDE_WAITING_LOG`    | `~/.claude/notify.log`                                          |
+| `CLAUDE_WAITING_DRYRUN` | unset (`1` = print decision, don't fire)                        |
 
 Change the poll interval by renaming the plugin (e.g. `claude-waiting.3s.sh`).

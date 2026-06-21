@@ -17,7 +17,7 @@
 set -euo pipefail
 
 STATE="${CLAUDE_WAITING_STATE:-$HOME/.claude/waiting.json}"
-CODE_BIN="${CLAUDE_WAITING_EDITOR:-/usr/local/bin/code-insiders}"
+CODE_BIN="${CLAUDE_WAITING_EDITOR:-/opt/homebrew/bin/code}"
 NOTIFIER="$(command -v terminal-notifier || echo /opt/homebrew/bin/terminal-notifier)"
 
 cmd="${1:-}"

@@ -17,7 +17,7 @@ set -uo pipefail
 REPO="$HOME/Developer/claude-waiting-bar"
 SAY="/usr/bin/say"
 NOTIFIER="$(command -v terminal-notifier || echo /opt/homebrew/bin/terminal-notifier)"
-CODE_BIN="${CLAUDE_WAITING_EDITOR:-/usr/local/bin/code-insiders}"
+CODE_BIN="${CLAUDE_WAITING_EDITOR:-/opt/homebrew/bin/code}"
 LOG="${CLAUDE_WAITING_LOG:-$HOME/.claude/notify.log}"
 
 INPUT="$(cat 2>/dev/null || true)"
