@@ -59,6 +59,7 @@ repo) for debugging.
 
 ```bash
 brew install --cask swiftbar      # if not already installed
+brew install terminal-notifier    # banners + banner dismissal
 ./install.sh                      # symlinks the plugin into SwiftBar's folder
 open -a SwiftBar
 ```
