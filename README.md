@@ -87,3 +87,25 @@ this up with Claude Code).
 | `CLAUDE_WAITING_DRYRUN` | unset (`1` = print decision, don't fire)                        |
 
 Change the poll interval by renaming the plugin (e.g. `claude-waiting.3s.sh`).
+
+### Where to set these overrides
+
+These scripts run in two contexts, and **neither sources your interactive shell**
+(`~/.zshrc` / `~/.zprofile`), so exporting a var there or aliasing the editor binary
+won't take effect. Set the override in the matching place instead:
+
+- **Hooks** (`notify.sh`, `waiting.sh hook-clear`) inherit the environment of the
+  `claude` process. Set vars in the `env` block of `~/.claude/settings.json`:
+
+  ```json
+  { "env": { "CLAUDE_WAITING_EDITOR": "/opt/homebrew/bin/code" } }
+  ```
+
+- **SwiftBar** (the plugin and its click actions) inherits the GUI/launchd
+  environment, not the `env` block above. Either run
+  `launchctl setenv CLAUDE_WAITING_EDITOR /opt/homebrew/bin/code` and relaunch
+  SwiftBar, or just edit the default at the top of the scripts.
+
+Because the two contexts read from different sources, the absolute-path default
+baked into the scripts is what reliably applies to both;
+`CLAUDE_WAITING_EDITOR` is the per-context escape hatch.
