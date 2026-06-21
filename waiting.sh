@@ -11,6 +11,11 @@
 #   { "/abs/path": { "name": "repo", "since": <epoch> }, ... }
 set -euo pipefail
 
+# Hooks pipe their JSON payload to us on stdin, which we never read. Detach it so
+# no child process (notably terminal-notifier, which reads stdin as the message
+# body when none is given) inherits and re-emits it as a stray notification.
+exec </dev/null
+
 STATE="${CLAUDE_WAITING_STATE:-$HOME/.claude/waiting.json}"
 CODE_BIN="${CLAUDE_WAITING_EDITOR:-/usr/local/bin/code-insiders}"
 NOTIFIER="$(command -v terminal-notifier || echo /opt/homebrew/bin/terminal-notifier)"
