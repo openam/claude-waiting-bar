@@ -18,18 +18,38 @@ Clear all
 
 ## How it works
 
-Claude Code hooks (in `~/.claude/settings.json`) call `waiting.sh`:
+Claude Code hooks (in `~/.claude/settings.json`):
 
-| Hook               | Action                                   |
-|--------------------|------------------------------------------|
-| `Stop`             | `waiting.sh add "$CLAUDE_PROJECT_DIR"`   |
-| `Notification`     | `waiting.sh add "$CLAUDE_PROJECT_DIR"`   |
-| `UserPromptSubmit` | `waiting.sh clear "$CLAUDE_PROJECT_DIR"` |
+| Hook               | Action                                            |
+|--------------------|---------------------------------------------------|
+| `Stop`             | `notify.sh`  (voice + banner + `waiting.sh add`)  |
+| `Notification`     | `notify.sh`  (voice + banner + `waiting.sh add`)  |
+| `UserPromptSubmit` | `waiting.sh clear "$CLAUDE_PROJECT_DIR"`           |
 
 State lives in `~/.claude/waiting.json` (`{ "/path": { "name", "since" } }`).
 The list is keyed to `CLAUDE_PROJECT_DIR` (the session's *launch* directory), so it
 stays stable no matter what subdirectory Claude `cd`s into. The SwiftBar plugin
 `claude-waiting.5s.sh` polls that file every 5s.
+
+### Background-agent guard
+
+`notify.sh` reads the hook JSON on stdin and, **for `Stop` events only**, suppresses
+the alert when the turn ended merely because Claude is waiting on a *background agent*
+(which auto-resumes) rather than on you. Otherwise you'd get a false "waiting on you"
+every time Claude launched an async agent.
+
+`pending-agents.py` decides this by parsing the transcript (`transcript_path` from the
+payload): a background agent prints `agentId: <id>` when launched and gets a
+`<task-id><id></task-id>` task-notification when it finishes (any status). If a
+launched id has no matching task-id, an agent is still running → suppress. The real
+"waiting on you" alert fires on the later turn when Claude actually yields.
+
+Everything **fails open**: unreadable transcript, missing stdin, or a parse error all
+fall through to notifying — it never silently swallows a genuine alert. `Notification`
+events (permission prompts) always alert; the guard never applies to them.
+
+A one-line decision trail is appended to `~/.claude/notify.log` (event / decision /
+repo) for debugging.
 
 ## Install
 
@@ -48,5 +68,7 @@ this up with Claude Code).
 |--------------------------|----------------------------------|
 | `CLAUDE_WAITING_STATE`   | `~/.claude/waiting.json`         |
 | `CLAUDE_WAITING_EDITOR`  | `/usr/local/bin/code-insiders`   |
+| `CLAUDE_WAITING_LOG`     | `~/.claude/notify.log`           |
+| `CLAUDE_WAITING_DRYRUN`  | unset (`1` = print decision, don't fire) |
 
 Change the poll interval by renaming the plugin (e.g. `claude-waiting.3s.sh`).
