@@ -1,51 +1,73 @@
 #!/usr/bin/env bash
-# claude-waiting-bar: track repos where Claude Code is waiting on you.
+# claude-waiting-bar: track Claude Code sessions that are waiting on you.
+#
+# State is keyed by session_id (stable + unique per session) rather than by
+# path, so 'add' and 'clear' always agree -- even in multi-root sessions where
+# CLAUDE_PROJECT_DIR flips between roots from one hook to the next.
 #
 # Usage:
-#   waiting.sh add   <path>   record a repo as "waiting" (preserves first-seen time)
-#   waiting.sh clear <path>   remove a repo from the waiting list
-#   waiting.sh open  <path>   focus the repo's editor window, then clear it
-#   waiting.sh clearall       empty the waiting list
+#   waiting.sh add <sid> <name> <path>   record a waiting session
+#   waiting.sh clear <sid>               remove a session by id
+#   waiting.sh hook-clear                read hook JSON on stdin, clear its session
+#   waiting.sh open <sid>                focus the session's editor window, then clear
+#   waiting.sh clearall                  empty the list
 #
 # State lives in $CLAUDE_WAITING_STATE (default ~/.claude/waiting.json):
-#   { "/abs/path": { "name": "repo", "since": <epoch> }, ... }
+#   { "<sid>": { "name": "repo", "since": <epoch>, "path": "/abs/path" }, ... }
 set -euo pipefail
-
-# Hooks pipe their JSON payload to us on stdin, which we never read. Detach it so
-# no child process (notably terminal-notifier, which reads stdin as the message
-# body when none is given) inherits and re-emits it as a stray notification.
-exec </dev/null
 
 STATE="${CLAUDE_WAITING_STATE:-$HOME/.claude/waiting.json}"
 CODE_BIN="${CLAUDE_WAITING_EDITOR:-/usr/local/bin/code-insiders}"
 NOTIFIER="$(command -v terminal-notifier || echo /opt/homebrew/bin/terminal-notifier)"
 
 cmd="${1:-}"
-path="${2:-}"
+
+# Only hook-clear needs the JSON payload on stdin; read it before detaching.
+# (Reading stdin for the arg-based commands could block on an open pipe.)
+INPUT=""
+if [ "$cmd" = "hook-clear" ]; then
+  INPUT="$(cat 2>/dev/null || true)"
+fi
+# Detach stdin so no child process (notably terminal-notifier, which treats
+# piped stdin as the message body) inherits the hook payload and re-emits it as
+# a stray notification banner.
+exec </dev/null
 
 ensure_state() { [ -f "$STATE" ] || printf '{}' > "$STATE"; }
 
-# Pull the delivered "waiting on you" banner for a repo out of Notification
-# Center. Matches the -group set in notify.sh ("claude-<name>"). Best-effort.
+# Remove the delivered banner for a session from Notification Center. Matches
+# the -group set in notify.sh ("claude-<sid>"). Best-effort.
 remove_banner() {
   [ -n "${1:-}" ] || return 0
   [ -x "$NOTIFIER" ] || return 0
   "$NOTIFIER" -remove "claude-$1" >/dev/null 2>&1 || true
 }
 
-# basename of a path, matching the python normalization used in write_json.
-repo_name() {
-  local p="${1%/}"
-  [ -n "$p" ] && basename "$p" || printf ''
+# Extract session_id from the hook JSON payload (best-effort).
+sid_from_input() {
+  printf '%s' "$INPUT" | /usr/bin/env python3 -c "import sys,json
+try: print(json.load(sys.stdin).get('session_id',''))
+except Exception: print('')" 2>/dev/null
+}
+
+# Look up an entry's stored path (for 'open').
+path_for() {
+  STATE="$STATE" SID="$1" /usr/bin/env python3 -c "import os,json
+try:
+    d=json.load(open(os.environ['STATE']))
+    print((d.get(os.environ['SID']) or {}).get('path',''))
+except Exception: print('')" 2>/dev/null
 }
 
 write_json() {
-  # reads current state, runs the given python snippet (which mutates `data`),
-  # then writes it back atomically.
-  STATE="$STATE" P="$path" NOW="$(date +%s)" /usr/bin/env python3 - "$1" <<'PY'
+  # $1=op; for 'add' also $2=sid $3=name $4=path. Atomic write.
+  STATE="$STATE" SID="${2:-}" NAME="${3:-}" PATHV="${4:-}" NOW="$(date +%s)" \
+    /usr/bin/env python3 - "$1" <<'PY'
 import json, os, sys, tempfile
 state = os.environ["STATE"]
-p = os.environ.get("P", "")
+sid = os.environ.get("SID", "")
+name = os.environ.get("NAME", "")
+pathv = os.environ.get("PATHV", "")
 now = int(os.environ["NOW"])
 try:
     with open(state) as f:
@@ -56,13 +78,17 @@ except Exception:
     data = {}
 
 op = sys.argv[1]
-if op == "add" and p:
-    prev = data.get(p) or {}
-    since = prev.get("since", now)
-    name = os.path.basename(p.rstrip("/")) or p
-    data[p] = {"name": name, "since": since}
-elif op == "clear" and p:
-    data.pop(p, None)
+if op == "add" and sid:
+    prev = data.get(sid) or {}
+    # First-seen name/path/since win, so the row label and age stay stable even
+    # if CLAUDE_PROJECT_DIR points at a different root on a later hook.
+    data[sid] = {
+        "name": prev.get("name") or name or sid,
+        "since": prev.get("since", now),
+        "path": prev.get("path") or pathv,
+    }
+elif op == "clear" and sid:
+    data.pop(sid, None)
 elif op == "clearall":
     data = {}
 
@@ -76,44 +102,48 @@ PY
 
 case "$cmd" in
   add)
-    [ -n "$path" ] || exit 0
+    sid="${2:-}"; name="${3:-}"; pathv="${4:-}"
+    [ -n "$sid" ] || exit 0
     ensure_state
-    write_json add
+    write_json add "$sid" "$name" "$pathv"
     ;;
   clear)
-    [ -n "$path" ] || exit 0
+    sid="${2:-}"
+    [ -n "$sid" ] || exit 0
     ensure_state
-    write_json clear
-    remove_banner "$(repo_name "$path")"
+    write_json clear "$sid"
+    remove_banner "$sid"
+    ;;
+  hook-clear)
+    sid="$(sid_from_input)"
+    [ -n "$sid" ] || exit 0
+    ensure_state
+    write_json clear "$sid"
+    remove_banner "$sid"
+    ;;
+  open)
+    sid="${2:-}"
+    [ -n "$sid" ] || exit 0
+    ensure_state
+    target="$(path_for "$sid")"
+    [ -n "$target" ] && "$CODE_BIN" "$target" >/dev/null 2>&1 || true
+    write_json clear "$sid"
+    remove_banner "$sid"
     ;;
   clearall)
     ensure_state
-    # Dismiss every tracked repo's banner before wiping state.
-    while IFS= read -r n; do remove_banner "$n"; done < <(
-      STATE="$STATE" /usr/bin/env python3 - <<'PY'
-import json, os
+    # Dismiss every tracked session's banner before wiping state.
+    while IFS= read -r s; do remove_banner "$s"; done < <(
+      STATE="$STATE" /usr/bin/env python3 -c "import os,json
 try:
-    with open(os.environ["STATE"]) as f:
-        data = json.load(f)
-    for v in (data.values() if isinstance(data, dict) else []):
-        n = (v or {}).get("name") if isinstance(v, dict) else None
-        if n:
-            print(n)
-except Exception:
-    pass
-PY
+    d=json.load(open(os.environ['STATE']))
+    [print(k) for k in (d if isinstance(d,dict) else {})]
+except Exception: pass" 2>/dev/null
     )
     write_json clearall
     ;;
-  open)
-    [ -n "$path" ] || exit 0
-    "$CODE_BIN" "$path" >/dev/null 2>&1 || true
-    ensure_state
-    write_json clear
-    remove_banner "$(repo_name "$path")"
-    ;;
   *)
-    echo "usage: waiting.sh {add|clear|open <path>|clearall}" >&2
+    echo "usage: waiting.sh {add <sid> <name> <path>|clear <sid>|hook-clear|open <sid>|clearall}" >&2
     exit 1
     ;;
 esac

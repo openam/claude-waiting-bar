@@ -30,6 +30,7 @@ except Exception: print('')" 2>/dev/null
 }
 EVENT="$(read_field hook_event_name)"
 TRANSCRIPT="$(read_field transcript_path)"
+SID="$(read_field session_id)"
 
 PROJ="${CLAUDE_PROJECT_DIR:-$PWD}"
 NAME="$(basename "$PROJ")"
@@ -53,7 +54,11 @@ if [ "${CLAUDE_WAITING_DRYRUN:-0}" = "1" ]; then
   exit 0
 fi
 
+# Group/track by session_id so dismissal on resume is reliable even when
+# CLAUDE_PROJECT_DIR points at a different root on a later hook. Fall back to the
+# repo name if session_id is somehow absent.
+GROUP="claude-${SID:-$NAME}"
 "$SAY" "waiting on you in $NAME" || true
 "$NOTIFIER" -title "Claude Code" -message "waiting on you in $NAME" \
-  -group "claude-$NAME" -execute "$CODE_BIN '$PROJ'" >/dev/null 2>&1 || true
-"$REPO/waiting.sh" add "$PROJ" || true
+  -group "$GROUP" -execute "$CODE_BIN '$PROJ'" >/dev/null 2>&1 || true
+"$REPO/waiting.sh" add "${SID:-$NAME}" "$NAME" "$PROJ" || true

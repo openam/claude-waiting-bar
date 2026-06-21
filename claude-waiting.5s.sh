@@ -52,10 +52,10 @@ print("---")
 if n == 0:
     print("Nothing waiting | color=#9aa0a6")
 else:
-    for p, meta in items:
-        name = meta.get("name") or os.path.basename(p)
+    for sid, meta in items:
+        name = meta.get("name") or sid
         label = f"{name} — {age(meta.get('since', 0))}"
-        print(f'{label} | bash="{helper}" param1=open param2="{p}" '
+        print(f'{label} | bash="{helper}" param1=open param2="{sid}" '
               f'terminal=false refresh=true sfimage=folder')
     print("---")
     print(f'Clear all | bash="{helper}" param1=clearall terminal=false refresh=true')
