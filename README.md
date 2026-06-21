@@ -9,7 +9,7 @@ long it's been waiting. Clicking a repo focuses its editor window and clears it.
 
 Resuming a session (or clicking the row / "Clear all") also pulls the matching
 `terminal-notifier` banner back out of Notification Center via `-remove`, keyed by
-the `claude-<repo>` group, so stale "waiting on you" banners don't pile up.
+the `claude-<session_id>` group, so stale "waiting on you" banners don't pile up.
 
 ```
 🔔 2
