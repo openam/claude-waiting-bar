@@ -10,6 +10,7 @@
 #   waiting.sh clear <sid>               remove a session by id
 #   waiting.sh hook-clear                read hook JSON on stdin, clear its session
 #   waiting.sh open <sid>                focus the session's editor window, then clear
+#   waiting.sh resolve <dir>             print the editor target for <dir> (folder or .code-workspace)
 #   waiting.sh clearall                  empty the list
 #
 # State lives in $CLAUDE_WAITING_STATE (default ~/.claude/waiting.json):
@@ -34,6 +35,65 @@ fi
 exec </dev/null
 
 ensure_state() { [ -f "$STATE" ] || printf '{}' > "$STATE"; }
+
+# Resolve what to hand the editor for a recorded dir. Opening a bare folder that
+# belongs to an already-open VS Code *.code-workspace spawns a SECOND window:
+# VS Code treats a folder window and a workspace window as different identities.
+# Opening the workspace file instead focuses the existing window (it dedupes by
+# workspace). So when the dir is really a root of some multi-root workspace, we
+# want to hand the editor that workspace file, not the folder.
+#
+# Only rewrite for code-family editors -- handing a .code-workspace to something
+# else would just open it as a JSON file. Resolution order:
+#   1. CLAUDE_WAITING_WORKSPACE env override (a session naming its own workspace)
+#   2. a nearby .worktrees/*.code-workspace that lists this dir as a folder root
+#      (multi-root worktree layouts where the workspace lives OUTSIDE the dir --
+#      e.g. geld's start-ticket, whose workspace sits in a sibling tree)
+#   3. a *.code-workspace sitting directly in the dir (simple single-root case)
+#   4. the dir itself (unchanged behaviour)
+resolve_target() {
+  local dir="$1" ws
+  [ -d "$dir" ] || { printf '%s' "$dir"; return; }
+  case "$(basename "$CODE_BIN")" in
+    code|code-insiders|cursor|codium|vscodium) ;;
+    *) printf '%s' "$dir"; return ;;
+  esac
+
+  if [ -n "${CLAUDE_WAITING_WORKSPACE:-}" ] && [ -f "$CLAUDE_WAITING_WORKSPACE" ]; then
+    printf '%s' "$CLAUDE_WAITING_WORKSPACE"; return
+  fi
+
+  # Ascend from the dir; at each level scan any .worktrees/*.code-workspace and
+  # return the first whose folder roots (resolved relative to the workspace file)
+  # include this dir. The membership check means we never open the wrong one.
+  ws="$(DIR="$dir" /usr/bin/env python3 - <<'PY'
+import os, json, glob
+proj = os.path.realpath(os.environ["DIR"])
+def folders_of(ws):
+    try:
+        with open(ws) as f: data = json.load(f)
+    except Exception: return []
+    base = os.path.dirname(ws)
+    return [os.path.realpath(os.path.join(base, fo["path"]))
+            for fo in (data.get("folders") or []) if fo.get("path")]
+d, prev, depth = proj, None, 0
+while d != prev and depth < 8:
+    wt = os.path.join(d, ".worktrees")
+    if os.path.isdir(wt):
+        for c in sorted(glob.glob(os.path.join(wt, "*.code-workspace")) +
+                        glob.glob(os.path.join(wt, "*", "*.code-workspace"))):
+            if proj in folders_of(c):
+                print(c); raise SystemExit
+    prev, d, depth = d, os.path.dirname(d), depth + 1
+PY
+)"
+  [ -n "$ws" ] && [ -f "$ws" ] && { printf '%s' "$ws"; return; }
+
+  ws="$dir/$(basename "$dir").code-workspace"
+  [ -f "$ws" ] && { printf '%s' "$ws"; return; }
+  ws="$(find "$dir" -maxdepth 1 -name '*.code-workspace' -print -quit 2>/dev/null)"
+  [ -n "$ws" ] && printf '%s' "$ws" || printf '%s' "$dir"
+}
 
 # Remove the delivered banner for a session from Notification Center. Matches
 # the -group set in notify.sh ("claude-<sid>"). Best-effort.
@@ -126,9 +186,14 @@ case "$cmd" in
     [ -n "$sid" ] || exit 0
     ensure_state
     target="$(path_for "$sid")"
-    [ -n "$target" ] && "$CODE_BIN" "$target" >/dev/null 2>&1 || true
+    [ -n "$target" ] && "$CODE_BIN" "$(resolve_target "$target")" >/dev/null 2>&1 || true
     write_json clear "$sid"
     remove_banner "$sid"
+    ;;
+  resolve)
+    # Print what the editor should open for a dir (workspace file or the dir).
+    # Used by notify.sh so the banner-click target matches the SwiftBar row.
+    printf '%s\n' "$(resolve_target "${2:-}")"
     ;;
   clearall)
     ensure_state
@@ -143,7 +208,7 @@ except Exception: pass" 2>/dev/null
     write_json clearall
     ;;
   *)
-    echo "usage: waiting.sh {add <sid> <name> <path>|clear <sid>|hook-clear|open <sid>|clearall}" >&2
+    echo "usage: waiting.sh {add <sid> <name> <path>|clear <sid>|hook-clear|open <sid>|resolve <dir>|clearall}" >&2
     exit 1
     ;;
 esac

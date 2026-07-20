@@ -35,6 +35,13 @@ SID="$(read_field session_id)"
 PROJ="${CLAUDE_PROJECT_DIR:-$PWD}"
 NAME="$(basename "$PROJ")"
 
+# What to hand the editor on a banner click. Delegate to waiting.sh so the
+# banner target matches the SwiftBar row exactly (opens the enclosing
+# .code-workspace when PROJ is a root of one, so an already-open workspace
+# window is focused instead of spawning a second folder window).
+OPEN_TARGET="$("$REPO/waiting.sh" resolve "$PROJ" 2>/dev/null || true)"
+[ -n "$OPEN_TARGET" ] || OPEN_TARGET="$PROJ"
+
 decision="notify"
 # Guard: only for Stop, only when we can actually read the transcript.
 if [ "$EVENT" = "Stop" ] && [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
@@ -60,5 +67,5 @@ fi
 GROUP="claude-${SID:-$NAME}"
 "$SAY" "waiting on you in $NAME" || true
 "$NOTIFIER" -title "Claude Code" -message "waiting on you in $NAME" \
-  -group "$GROUP" -execute "$CODE_BIN '$PROJ'" >/dev/null 2>&1 || true
+  -group "$GROUP" -execute "$CODE_BIN '$OPEN_TARGET'" >/dev/null 2>&1 || true
 "$REPO/waiting.sh" add "${SID:-$NAME}" "$NAME" "$PROJ" || true

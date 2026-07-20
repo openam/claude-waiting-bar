@@ -11,6 +11,11 @@ Resuming a session (or clicking the row / "Clear all") also pulls the matching
 `terminal-notifier` banner back out of Notification Center via `-remove`, keyed by
 the `claude-<session_id>` group, so stale "waiting on you" banners don't pile up.
 
+Clicking a row (or the banner) opens the enclosing **`.code-workspace`** when the
+recorded dir is a folder root of one — not the bare folder — so an already-open
+workspace window is _focused_ rather than a second folder instance spawned
+alongside it. See [Opening the right window](#opening-the-right-window).
+
 ```
 🔔 2
 ────────────────
@@ -63,6 +68,27 @@ events (permission prompts) always alert; the guard never applies to them.
 A one-line decision trail is appended to `~/.claude/notify.log` (event / decision /
 repo) for debugging.
 
+### Opening the right window
+
+VS Code treats a **folder** window and a **`.code-workspace`** window as different
+identities, so opening the folder Claude ran in spawns a _second_ window even when
+that folder is already open as part of a workspace. This bites multi-root worktree
+setups (e.g. geld's `/start-ticket`), where the workspace file lives in a sibling
+tree and lists the worktree as one of its `folders`.
+
+`waiting.sh resolve <dir>` (used by both the row click and the banner) decides the
+editor target for a recorded dir, for VS Code-family editors only:
+
+1. `CLAUDE_WAITING_WORKSPACE` env override, if set to an existing file — a session
+   can name its own workspace explicitly.
+2. A nearby **`.worktrees/*.code-workspace`** whose `folders[]` (resolved relative
+   to the workspace file) include the dir. It ascends up to 8 levels and verifies
+   folder membership, so it never opens the wrong workspace.
+3. A `*.code-workspace` sitting directly in the dir (simple single-root case).
+4. The dir itself — unchanged behaviour for plain repos.
+
+Non-`code` editors always get the bare dir (a `.code-workspace` would open as JSON).
+
 ## Install
 
 ```bash
@@ -80,12 +106,13 @@ this up with Claude Code).
 
 ## Config
 
-| Env var                 | Default                                                         |
-| ----------------------- | --------------------------------------------------------------- |
-| `CLAUDE_WAITING_STATE`  | `~/.claude/waiting.json`                                        |
-| `CLAUDE_WAITING_EDITOR` | `/opt/homebrew/bin/code` (VS Code; set this for another editor) |
-| `CLAUDE_WAITING_LOG`    | `~/.claude/notify.log`                                          |
-| `CLAUDE_WAITING_DRYRUN` | unset (`1` = print decision, don't fire)                        |
+| Env var                    | Default                                                          |
+| -------------------------- | ---------------------------------------------------------------- |
+| `CLAUDE_WAITING_STATE`     | `~/.claude/waiting.json`                                         |
+| `CLAUDE_WAITING_EDITOR`    | `/opt/homebrew/bin/code` (VS Code; set this for another editor)  |
+| `CLAUDE_WAITING_WORKSPACE` | unset (abs path to a `.code-workspace` to force the open target) |
+| `CLAUDE_WAITING_LOG`       | `~/.claude/notify.log`                                           |
+| `CLAUDE_WAITING_DRYRUN`    | unset (`1` = print decision, don't fire)                         |
 
 Change the poll interval by renaming the plugin (e.g. `claude-waiting.3s.sh`).
 
